@@ -69,12 +69,14 @@ input[type=range]{width:100%;margin-top:6px}
   <button class="wide" id="goLearn">🎓 Khelna Sikho (1 minute)</button>
   <button class="wide main" id="goBattle">⚔️ AI Battle</button>
   <div class="row" id="diffRow"></div>
+  <button class="wide" id="goFriend" style="background:#7c3aed">🤝 Dost ke saath 1v1</button>
   <button class="wide" id="goFree">🪁 Free Flight</button>
   <div class="row" id="timeRow"></div>
   <div class="row" id="kiteRow"></div>
   <label>Control sensitivity<input type="range" id="sens" min="0.5" max="1.6" step="0.1" value="1"></label>
   <div class="row"><button id="soundBtn">Awaaz: ON</button><button id="musicBtn">Music: ON</button><button id="helpBtn">Kaise khelein?</button></div>
   <p id="record"></p>
+  <button class="wide" id="share">📤 Game dost ko bhejo</button>
 </div></div>
 
 <div class="screen" id="help"><div class="card" style="text-align:left">
@@ -84,21 +86,34 @@ input[type=range]{width:100%;margin-top:6px}
   <p>⬇ <b>Dheel</b>: dor chhodo, patang door jaati hai. Charkhi ki dor limited hai.</p>
   <p>⚔️ <b>Pech</b>: apni dor rival ki dor ke aar-paar le jao. Pech lagte hi Khench ya Dheel dabao. Rival se neeche rehna aur patang chalate rehna bonus deta hai.</p>
   <p>Jiska manjha pehle khatam, uski patang kati. Time khatam hone par zyada manjha wala jeetta hai.</p>
+  <p>🪙 Match jeet kar coins kamayein aur nayi patangein kholein. Har patang ki taaqat barabar hai.</p>
   <p>💻 PC: Arrow/WASD, Space = Khench, Shift = Dheel, C = Camera, P = Pause.</p>
   <button class="wide main" data-back>Samajh gaya</button>
+</div></div>
+
+<div class="screen" id="friend"><div class="card">
+  <h2>Dost ke saath 1v1</h2>
+  <button class="wide main" id="makeRoom">Room banao</button>
+  <p id="roomCode" style="font-size:34px;font-weight:800;letter-spacing:6px;color:#ffd23f"></p>
+  <button class="wide" id="invite" style="display:none">📤 Invite link bhejo</button>
+  <p>ya dost ka code daalein:</p>
+  <input id="codeIn" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="width:100%;font:700 24px system-ui;text-align:center;padding:10px;border-radius:12px;border:0;text-transform:uppercase;letter-spacing:4px;user-select:text;-webkit-user-select:text">
+  <button class="wide" id="joinRoom">Judo</button>
+  <p id="netMsg"></p>
+  <button class="wide" data-menu>Wapas</button>
 </div></div>
 
 <div class="screen" id="pause"><div class="card">
   <h2>Pause</h2>
   <button class="wide main" id="resume">Jaari rakho</button>
-  <button class="wide" data-restart>Dobara shuru</button>
+  <button class="wide" data-restart id="againPause">Dobara shuru</button>
   <button class="wide" data-menu>Menu</button>
 </div></div>
 
 <div class="screen" id="result"><div class="card">
   <h2 id="resTitle"></h2>
   <p id="resText"></p>
-  <button class="wide main" data-restart>Rematch</button>
+  <button class="wide main" data-restart id="rematch">Rematch</button>
   <button class="wide" data-menu>Menu</button>
 </div></div>
 
@@ -118,8 +133,9 @@ const TIMES = {
   Shaam:{sky:['#3b2a6b','#ff9a56'], sun:'#ffcf6b', city:'#6b4a72', shade:.78, night:false},
   Raat: {sky:['#050a1f','#1f2f63'], sun:'#e8eeff', city:'#141d3d', shade:.42, night:true}
 };
-const KITES = {Laal:['#e8442e','#ffd23f'], Hara:['#16a34a','#f8fafc'], Gulabi:['#ec4899','#22d3ee'], Neela:['#2563eb','#fb923c']};
-const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, learned:false, wins:0, losses:0};
+const KITES = {Laal:['#e8442e','#ffd23f'], Hara:['#16a34a','#f8fafc'], Gulabi:['#ec4899','#22d3ee'], Neela:['#2563eb','#fb923c'], Sunehri:['#f5b800','#fff3b0'], Raatrani:['#4c1d95','#f472b6'], Sherkhan:['#ea580c','#1c1917']};
+const PRICE = {Sunehri:100, Raatrani:250, Sherkhan:500}; // sirf dikhne ke liye, koi extra taaqat nahi
+const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, coins:0, owned:[], learned:false, wins:0, losses:0};
 try { Object.assign(save, JSON.parse(localStorage.getItem('kiteBattle') || '{}')); } catch(e) {}
 const persist = () => { try { localStorage.setItem('kiteBattle', JSON.stringify(save)); } catch(e) {} };
 
@@ -519,17 +535,25 @@ function updateLesson(dt){
 let state='menu', mode='free', me, foe=null, clock=90, elapsed=0, countdown=0, endTimer=0, result=null, pech=null, sparks=[], tick=0;
 function start(m){
   mode=m; audioStart();
-  me=makeKite([-.55,1.35,.3], KITES[save.kite]||KITES.Laal, -.08);
-  foe = m!=='free' ? makeKite([5.2,.95,10], ['#111827','#a3e635'], .12) : null;
-  clock=90; elapsed=0; countdown= m==='battle'?3:0; lesson.i=0; lesson.have=0; endTimer=0; result=null; pech=null; sparks=[]; zoom=0;
+  if (m==='net'){ // dono khiladi ek hi chhat par, barabar doori
+    me=makeKite([-1.2,1.35,.3], KITES[save.kite]||KITES.Laal, 0);
+    foe=makeKite([1.2,1.35,.3], KITES[net.foeKite]||['#111827','#a3e635'], 0);
+    net.snap=null; net.quiet=0; net.ready=net.foeReady=false;
+  } else {
+    me=makeKite([-.55,1.35,.3], KITES[save.kite]||KITES.Laal, -.08);
+    foe = m!=='free' ? makeKite([5.2,.95,10], ['#111827','#a3e635'], .12) : null;
+  }
+  clock=90; elapsed=0; countdown= m==='battle'||m==='net'?3:0; lesson.i=0; lesson.have=0; endTimer=0; result=null; pech=null; sparks=[]; zoom=0;
   Object.assign(ai,{was:false,timer:0,tu:.2,tv:.7,pull:false,release:false});
   me.pos=kitePos(me); if (foe) foe.pos=kitePos(foe);
   clearInput(); state='play'; show(null);
   document.body.classList.add('playing');
-  $('timer').style.visibility = m==='battle'?'visible':'hidden';
+  $('timer').style.visibility = m==='battle'||m==='net'?'visible':'hidden';
+  $('againPause').style.display = m==='net'?'none':'';
+  $('rematch').textContent='Rematch';
   $('foeSide').style.visibility = foe?'visible':'hidden';
   $('meSide').style.visibility = foe?'visible':'hidden';
-  if (foe) $('foeName').textContent = m==='learn' ? 'SIKHANE WALA' : 'AI · '+DIFFS[save.diff].name;
+  if (foe) $('foeName').textContent = m==='net' ? 'DOST' : m==='learn' ? 'SIKHANE WALA' : 'AI · '+DIFFS[save.diff].name;
 }
 function cutKite(k){
   k.cut=true; k.free=k.pos.slice(); k.input.pullOn=k.input.releaseOn=false;
@@ -539,9 +563,12 @@ function cutKite(k){
 function finish(r, why){
   if (result) return;
   result={r,why}; endTimer=2.2;
+  if (mode==='net' && net.host){ sendNet({t:'s', u:me.u, v:me.v, L:me.L, du:0, dv:0, hpMe:me.hp, hpYou:foe.hp, clock, ws:wind.s, wd:wind.dir}); sendNet({t:'end', r}); }
   if (mode==='learn') save.learned=true;
+  const coins = mode==='battle' ? (r==='win'?10*(save.diff+1):2) : mode==='net' ? (r==='win'?30:5) : 0;
+  save.coins+=coins; result.coins=coins;
   if (r==='win'){ cheer(); if (mode==='battle') save.wins++; [523,659,784,1047].forEach((f,i)=>beep(f,.25,.3+i*.14)); }
-  if (r==='lose'){ save.losses++; [392,330,262].forEach((f,i)=>beep(f,.35,.4+i*.22)); }
+  if (r==='lose'){ if (mode==='battle') save.losses++; [392,330,262].forEach((f,i)=>beep(f,.35,.4+i*.22)); }
   persist();
 }
 function step(dt, now){
@@ -552,27 +579,31 @@ function step(dt, now){
   if (mode==='battle' && !result) updateAI(dt, elapsed, !!pech);
   if (mode==='learn') Object.assign(foe.input,{x:clamp((.02-foe.u)*5,-1,1), y:clamp((.6-foe.v)*5,-1,1), pull:false, release:false});
   updateKite(me, dt, save.sens, now);
-  if (foe) updateKite(foe, dt, mode==='learn'?.6:DIFFS[save.diff].speed, now);
+  if (mode==='net') moveFriend(dt, now);
+  else if (foe) updateKite(foe, dt, mode==='learn'?.6:DIFFS[save.diff].speed, now);
   updateCamera(dt);
   pech=null;
   if (foe && !result){
-    if (mode==='battle') clock=Math.max(0,clock-dt);
+    if (mode==='battle' || (mode==='net'&&net.host)) clock=Math.max(0,clock-dt);
     if (elapsed>2) pech=cross(stringPoints(me), stringPoints(foe));
     if (pech){
       if (mode==='learn'){ if (lesson.i===4 && (me.input.pullOn||me.input.releaseOn)) foe.hp=Math.max(0, foe.hp-22*dt); }
-      else {
+      else if (mode==='net'){
+        if (net.host){ foe.hp=Math.max(0, foe.hp-4.5*power(me,foe)*dt); me.hp=Math.max(0, me.hp-4.5*power(foe,me)*dt); }
+      } else {
         foe.hp=Math.max(0, foe.hp - 4.5*power(me,foe)*dt);
         me.hp =Math.max(0, me.hp  - 4.5*power(foe,me)*DIFFS[save.diff].power*dt);
       }
       if (Math.random()<.6) sparks.push({x:pech[0],y:pech[1],vx:rand(-90,90),vy:rand(-90,90),t:.4});
       tick-=dt; if (tick<=0){ tick=.11; beep(rand(1400,2400),.03,0,'square',.04); }
     }
-    if (me.hp<=0 && foe.hp<=0){ cutKite(me); cutKite(foe); finish('draw','Dono patang ek saath kati!'); }
-    else if (foe.hp<=0){ cutKite(foe); finish('win','Bo Kaata! Aapne rival ki patang kaat di.'); }
+    if (mode==='net' && !net.host){} // faisla host karta hai
+    else if (me.hp<=0 && foe.hp<=0){ cutKite(me); cutKite(foe); finish('draw','Dono patang ek saath kati!'); }
+    else if (foe.hp<=0){ cutKite(foe); finish('win',`Bo Kaata! Aapne ${mode==='net'?'dost':'rival'} ki patang kaat di.`); }
     else if (me.hp<=0){ cutKite(me); finish('lose','Aapki patang kat gayi. Pech lagte hi Khench ya Dheel dabayein.'); }
     else if (clock<=0){
       const diff=me.hp-foe.hp;
-      finish(Math.abs(diff)<1?'draw':diff>0?'win':'lose', `Time khatam. Manjha: aap ${Math.ceil(me.hp)}%, rival ${Math.ceil(foe.hp)}%.`);
+      finish(Math.abs(diff)<1?'draw':diff>0?'win':'lose', `Time khatam. Manjha: aap ${Math.ceil(me.hp)}%, ${mode==='net'?'dost':'rival'} ${Math.ceil(foe.hp)}%.`);
     }
   }
   if (mode==='learn' && !result) updateLesson(dt);
@@ -583,12 +614,13 @@ function step(dt, now){
     if (endTimer<=0){
       state='result'; document.body.classList.remove('playing');
       $('resTitle').textContent=mode==='learn' ? '🎓 SHABASH!' : {win:'🏆 VICTORY!',lose:'💔 DEFEAT',draw:'🤝 DRAW'}[result.r];
-      $('resText').textContent = mode==='learn' ? 'Aapne sab seekh liya! Ab Menu se Easy AI Battle khelein.' : result.why; show('result');
+      $('resText').textContent = result.coins ? `${result.why} +${result.coins} 🪙` : mode==='learn' ? 'Aapne sab seekh liya! Ab Menu se Easy AI Battle khelein.' : result.why; show('result');
     }
   }
 }
 function updateCamera(dt){
-  const p = (me.cut?me.free:me.pos);
+  let p = (me.cut?me.free:me.pos);
+  if (mode==='net' && foe) p = p.map((v,i)=>(v+foe.pos[i])/2); // dono patang dikhein
   const dx=p[0]-cam.x, dy=p[1]-cam.y, dz=p[2]-cam.z;
   const upHalf=Math.atan(CY/F), downHalf=Math.atan((H-CY)/F);
   const yaw=clamp(Math.atan2(dx,dz)*.6,-.26,.26);
@@ -680,14 +712,15 @@ function render(now){
     kite3D([cam.x+Math.sin(az)*d, cam.y+Math.tan(el)*d, cam.z+Math.cos(az)*d], 34*d/F, KITES[save.kite]||KITES.Laal,
       Math.cos(now*.7)*.4, Math.sin(now*1.3)*.7, -.2+Math.sin(now)*.2, now); return;
   }
-  if (foe){ person(foe.anchor[0]+.3,-.4,foe.anchor[2]-.2,'#6d28d9'); drawString(foe,'#c8ff6a'); }
-  person(-.9,0,.1,'#f97316');
+  if (foe){ person(foe.anchor[0]+.35,mode==='net'?0:-.4,foe.anchor[2]-.2,'#6d28d9'); drawString(foe,'#c8ff6a'); }
+  const mx=me.anchor[0]+.55; // khiladi apni dor ke paas khada ho
+  person(-.9+mx,0,.1,'#f97316');
   drawString(me,'#ffffff');
   const sk=(TIMES[save.time]||TIMES.Din).shade+.1;
-  line3([-.9,1.45,.1],[-.55,1.35,.3],4,shade('#c68a5e',sk)); // haath
-  line3([-.78,1.22,.28],[-.32,1.22,.28],3,shade('#7a4a20',sk));
-  box(-.55,.28,.3,.24,1.1,1.34,'#d6336c',sk); // charkhi
-  if (foe) drawKite(foe,'RIVAL',now);
+  line3([-.9+mx,1.45,.1],[-.55+mx,1.35,.3],4,shade('#c68a5e',sk)); // haath
+  line3([-.78+mx,1.22,.28],[-.32+mx,1.22,.28],3,shade('#7a4a20',sk));
+  box(-.55+mx,.28,.3,.24,1.1,1.34,'#d6336c',sk); // charkhi
+  if (foe) drawKite(foe, mode==='net'?'DOST':'RIVAL', now);
   drawKite(me,'AAP',now);
   if (pech){ ctx.fillStyle='rgba(255,230,80,.85)'; ctx.beginPath(); ctx.arc(pech[0],pech[1],7+Math.sin(now*30)*3,0,7); ctx.fill(); }
   ctx.fillStyle='#ffe14d'; for (const s of sparks) ctx.fillRect(s.x,s.y,3,3);
@@ -709,6 +742,7 @@ function statusText(){
   if (i.pull && me.grip<=2) return 'Haath thak gaya! Khench chhodo';
   if (i.release && !i.pull && me.L>=LMAX-.6) return 'Charkhi ki dor khatam! Khench karo';
   if (pech) return i.pullOn||i.releaseOn ? '⚔️ PECH LAGA!' : '⚔️ PECH! Khench ya Dheel!';
+  if (mode==='net') return elapsed<6 ? 'Dor ko dor se takrao!' : me.pos[0]<foe.pos[0] ? 'Dost ke paar jao ➡' : '';
   if (mode!=='battle') return '';
   if (elapsed<6) return 'Dor ko dor se takrao!';
   return save.diff<2 && me.pos[0]<foe.pos[0] ? 'Rival ke paar jao ➡' : '';
@@ -759,10 +793,10 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden&&state==='
 
 /* ========== 10. MENUS ========== */
 function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); }
-function pause(){ state='pause'; clearInput(); show('pause'); }
+function pause(){ clearInput(); if (mode!=='net') state='pause'; show('pause'); }
 function resume(){ state='play'; show(null); }
-function toMenu(){ state='menu'; foe=null; document.body.classList.remove('playing'); cam.yaw=0; cam.pitch=.2; record(); show('menu'); }
-function record(){ $('goLearn').style.background=save.learned?'':'#15803d'; $('record').textContent=`Practice record: ${save.wins} jeet · ${save.losses} haar`; }
+function toMenu(){ leaveRoom(); state='menu'; foe=null; document.body.classList.remove('playing'); cam.yaw=0; cam.pitch=.2; record(); show('menu'); }
+function record(){ $('goLearn').style.background=save.learned?'':'#15803d'; $('record').textContent=`🪙 ${save.coins} coins · ${save.wins} jeet · ${save.losses} haar`; }
 function chips(row, items, current, pick){
   $(row).innerHTML='';
   items.forEach(([val,text])=>{
@@ -773,7 +807,18 @@ function chips(row, items, current, pick){
 }
 chips('diffRow', DIFFS.map((d,i)=>[i,d.name]), ()=>save.diff, v=>save.diff=v);
 chips('timeRow', Object.keys(TIMES).map(t=>[t,t]), ()=>save.time, v=>save.time=v);
-chips('kiteRow', Object.keys(KITES).map(t=>[t,t]), ()=>save.kite, v=>save.kite=v);
+function kiteChips(){
+  const locked=t=>PRICE[t] && !save.owned.includes(t);
+  chips('kiteRow', Object.keys(KITES).map(t=>[t, locked(t)?`🔒${t} ${PRICE[t]}`:t]), ()=>save.kite, t=>{
+    if (locked(t)){
+      if (save.coins<PRICE[t]){ $('record').textContent=`${t} ke liye ${PRICE[t]-save.coins} coins aur chahiye`; return; }
+      save.coins-=PRICE[t]; save.owned.push(t); beep(880,.2); beep(1320,.3,.12);
+      save.kite=t; record(); setTimeout(kiteChips); return;
+    }
+    save.kite=t;
+  });
+}
+kiteChips();
 $('sens').value=save.sens; $('sens').oninput=e=>{ save.sens=+e.target.value; persist(); };
 const soundLabel=()=>$('soundBtn').textContent='Awaaz: '+(save.sound?'ON':'OFF');
 $('soundBtn').onclick=()=>{ save.sound=!save.sound; persist(); soundLabel(); };
@@ -788,15 +833,134 @@ $('helpBtn').onclick=()=>show('help');
 document.querySelector('[data-back]').onclick=()=>show('menu');
 $('pauseBtn').onclick=pause; $('resume').onclick=resume;
 $('camBtn').onclick=()=>zoom=(zoom+1)%3;
-document.querySelectorAll('[data-restart]').forEach(b=>b.onclick=()=>start(mode));
+document.querySelectorAll('[data-restart]').forEach(b=>b.onclick=()=>mode==='net'?askRematch():start(mode));
 document.querySelectorAll('[data-menu]').forEach(b=>b.onclick=toMenu);
 
-/* ========== 11. MAIN LOOP ========== */
+/* ========== 11. DOST WALA MATCH (PeerJS, phone se phone) ========== */
+// Room banane wala "host" hai: manjha, time aur jeet-haar wahi tay karta hai.
+const net={peer:null, conn:null, host:false, code:'', foeKite:'', snap:null, send:0, quiet:0, ready:false, foeReady:false};
+const PREFIX='kitebattle-v1-';
+const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):a<0&&b>0?0:a; // dost ka data jaanch kar lo
+const msg=t=>$('netMsg').textContent=t;
+function loadPeer(){
+  if (window.Peer) return Promise.resolve();
+  return new Promise((ok,no)=>{
+    const el=document.createElement('script');
+    el.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
+    el.integrity='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'; el.crossOrigin='anonymous';
+    el.onload=ok; el.onerror=()=>{ el.remove(); no(); }; document.head.appendChild(el);
+  });
+}
+function leaveRoom(){
+  const p=net.peer; net.peer=net.conn=null; net.code=''; net.snap=null;
+  if (p) p.destroy();
+  $('roomCode').textContent=''; $('invite').style.display='none'; msg('');
+}
+async function openPeer(id){
+  leaveRoom(); msg('Jud rahe hain...');
+  try { await loadPeer(); } catch(e) { msg('Internet check karein.'); return null; }
+  const peer = id ? new Peer(id, window.PEER_OPTS) : new Peer(window.PEER_OPTS);
+  net.peer=peer;
+  peer.on('error', e=>{ if (net.peer!==peer) return;
+    msg(e.type==='peer-unavailable' ? 'Ye room nahi mila. Code check karein.' : 'Connection nahi bana. GitHub wale link par, achhe internet se try karein.'); });
+  return peer;
+}
+async function makeRoom(){
+  const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code=Array.from({length:5},()=>abc[Math.random()*abc.length|0]).join('');
+  const peer=await openPeer(PREFIX+code); if (!peer) return;
+  net.host=true; net.code=code;
+  peer.on('open',()=>{ $('roomCode').textContent=code; $('invite').style.display=''; msg('Dost ko code bhejein. Uska intezaar hai...'); });
+  peer.on('connection',c=>{ if (net.conn){ c.close(); return; } wire(c); });
+}
+async function joinRoom(){
+  const code=$('codeIn').value.trim().toUpperCase();
+  if (code.length!==5){ msg('5 akshar ka code daalein.'); return; }
+  const peer=await openPeer(); if (!peer) return;
+  net.host=false;
+  peer.on('open',()=>{ if (net.peer!==peer) return; wire(peer.connect(PREFIX+code,{reliable:true}));
+    setTimeout(()=>{ if (net.peer===peer && !(net.conn&&net.conn.open)) msg('Jud nahi paye. Dono Wi-Fi ya doosre network par try karein.'); },12000); });
+}
+function wire(c){
+  net.conn=c;
+  c.on('open',()=>c.send({t:'hello', kite:save.kite}));
+  c.on('data',d=>{ if (net.conn===c && d && typeof d==='object') receive(d); });
+  c.on('close',()=>{ if (net.conn===c) lost(); });
+}
+function sendNet(o){ if (net.conn && net.conn.open) net.conn.send(o); }
+function startRound(){ sendNet({t:'go'}); start('net'); }
+function receive(d){
+  net.quiet=0;
+  if (d.t==='hello'){ net.foeKite=Object.hasOwn(KITES,d.kite)?d.kite:''; if (net.host) startRound(); }
+  else if (d.t==='go' && !net.host) start('net');
+  else if (d.t==='s' && mode==='net'){
+    net.snap=d;
+    if (!net.host){
+      me.hp=num(d.hpYou,0,100); foe.hp=num(d.hpMe,0,100); clock=num(d.clock,0,90);
+      wind.s=num(d.ws,0,1); wind.dir=-num(d.wd,-1,1); // hum aaine wali duniya dekhte hain
+    }
+  }
+  else if (d.t==='end' && !net.host && mode==='net' && !result){
+    const r = d.r==='win'?'lose':d.r==='lose'?'win':'draw';
+    if (foe.hp<=0) cutKite(foe); if (me.hp<=0) cutKite(me);
+    countdown=0; finish(r, r==='win'?'Bo Kaata! Aapne dost ki patang kaat di.':r==='lose'?'Dost ne aapki patang kaat di.':'Barabari!');
+  }
+  else if (d.t==='again'){ net.foeReady=true; if (state==='result') $('rematch').textContent='Dost taiyaar hai! Rematch'; checkRematch(); }
+}
+function askRematch(){
+  if (!net.conn || !net.conn.open){ toMenu(); return; }
+  net.ready=true; $('rematch').textContent='Dost ka intezaar...'; sendNet({t:'again'}); checkRematch();
+}
+function checkRematch(){ if (net.host && net.ready && net.foeReady) startRound(); }
+function moveFriend(dt, now){
+  const d=net.snap, k=foe;
+  if (k.cut){ updateKite(k,dt,1,now); return; }
+  if (d){ // dost ki position ko smooth karke dikhao (uska u ulta hota hai)
+    const e=1-Math.exp(-dt*14);
+    k.u+=(-num(d.u,-.65,.65)-k.u)*e; k.v+=(num(d.v,.2,1.15)-k.v)*e; k.L+=(num(d.L,LMIN,LMAX)-k.L)*e;
+    k.du=-num(d.du,-2,2); k.dv=num(d.dv,-2,2); k.tilt+=(clamp(k.du*2.2,-.9,.9)-k.tilt)*e;
+    k.input.pullOn=!!d.pull; k.input.releaseOn=!!d.rel;
+  }
+  k.pos=kitePos(k);
+}
+function netTick(dt){
+  if (!net.conn || (state!=='play' && state!=='result')) return;
+  net.quiet+=dt;
+  if (state==='play' && !result && net.quiet>8){ lost(); return; }
+  net.send-=dt;
+  if (net.send>0) return;
+  net.send=.05; // second mein 20 baar
+  if (state!=='play') return;
+  sendNet({t:'s', u:me.u, v:me.v, L:me.L, du:me.du, dv:me.dv, pull:!!me.input.pullOn, rel:!!me.input.releaseOn,
+           ...(net.host && {hpMe:me.hp, hpYou:foe.hp, clock, ws:wind.s, wd:wind.dir})});
+}
+function lost(){
+  const playing = mode==='net' && (state==='play'||state==='pause'||state==='result');
+  leaveRoom();
+  if (!playing){ msg('Connection toot gaya.'); return; }
+  state='result'; document.body.classList.remove('playing');
+  $('resTitle').textContent='📡 Dost chala gaya'; $('resText').textContent='Connection toot gaya. Naya room banakar dobara khelein.';
+  $('rematch').textContent='Menu'; show('result');
+}
+function share(text, url, note){
+  if (navigator.share){ navigator.share({title:'Kite Battle', text, url}).catch(()=>{}); return; }
+  const fail=()=>note(url);
+  navigator.clipboard ? navigator.clipboard.writeText(text+' '+url).then(()=>note('Link copy ho gaya!'),fail) : fail();
+}
+const gameUrl=()=>location.href.split('#')[0];
+$('goFriend').onclick=()=>{ audioStart(); leaveRoom(); show('friend'); };
+$('makeRoom').onclick=makeRoom; $('joinRoom').onclick=()=>{ audioStart(); joinRoom(); };
+$('invite').onclick=()=>share(`Kite Battle mein mujhse pech ladao! Room code: ${net.code}`, gameUrl()+'#room='+net.code, msg);
+$('share').onclick=()=>share('Kite Battle khelo, meri patang kaat kar dikhao!', gameUrl(), t=>$('record').textContent=t);
+const invited=location.hash.match(/^#room=([A-Za-z0-9]{5})$/); // invite link se seedha room
+if (invited){ $('codeIn').value=invited[1].toUpperCase(); show('friend'); msg('Neeche "Judo" dabayein.'); }
+
+/* ========== 12. MAIN LOOP ========== */
 let last=performance.now(), now=0;
 function loop(t){
   const dt=Math.min(.05,(t-last)/1000); last=t;
   if (state!=='pause') now+=dt;
   if (state==='menu') updateWind(dt);
+  if (mode==='net') netTick(dt);
   if (state==='play') step(dt,now);
   render(now);
   if (state!=='pause') music(t);
