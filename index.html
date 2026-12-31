@@ -72,6 +72,8 @@ input[type=range]{width:100%;margin-top:6px}
   <div class="row" id="diffRow"></div>
   <button class="wide" id="goRandom" style="background:#0e7490">🌍 Random match (Rank)</button>
   <button class="wide" id="goFriend" style="background:#7c3aed">🤝 Dost ke saath 1v1</button>
+  <button class="wide" id="goTarget" style="background:#be185d">🎯 Target Challenge</button>
+  <div class="row" id="levelRow"></div>
   <button class="wide" id="goFree">🪁 Free Flight</button>
   <div class="row" id="timeRow"></div>
   <button class="wide" id="goShop" style="background:#b45309">🛍️ Dukaan aur mera character</button>
@@ -90,6 +92,7 @@ input[type=range]{width:100%;margin-top:6px}
   <p>Jiska manjha pehle khatam, uski patang kati. Time khatam hone par zyada manjha wala jeetta hai.</p>
   <p>🪙 Match jeet kar coins kamayein aur nayi patangein kholein. Har patang ki taaqat barabar hai.</p>
   <p>🏅 Rank sirf Random match se badhta hai: jeet +30, haar −15. Beech mein chhodna bhi haar hai.</p>
+  <p>🎯 <b>Target Challenge</b>: time khatam hone se pehle patang ko jitne ho sake gole se takrao.</p>
   <p>💻 PC: Arrow/WASD, Space = Khench, Shift = Dheel, C = Camera, P = Pause.</p>
   <button class="wide main" data-back>Samajh gaya</button>
 </div></div>
@@ -130,6 +133,8 @@ input[type=range]{width:100%;margin-top:6px}
   <button class="wide main" data-menu>Wapas</button>
 </div></div>
 
+<button class="tool" id="skip" style="display:none;left:50%;transform:translateX(-50%);top:auto;bottom:30px">⏭ Replay band karo</button>
+
 <div class="screen" id="pause"><div class="card">
   <h2>Pause</h2>
   <button class="wide main" id="resume">Jaari rakho</button>
@@ -141,6 +146,7 @@ input[type=range]{width:100%;margin-top:6px}
   <h2 id="resTitle"></h2>
   <p id="resText"></p>
   <button class="wide main" data-restart id="rematch">Rematch</button>
+  <button class="wide" id="replayBtn">🎬 Replay dekho</button>
   <button class="wide" data-menu>Menu</button>
 </div></div>
 
@@ -173,7 +179,7 @@ const PRICE = {Sunehri:100, Raatrani:250, Sherkhan:500, 'Tiranga rang':150, Japa
 const PATTERNS = {plain:'Saada', stripes:'Dhaari', japan:'Gola', tiger:'Chehra'};
 const RANKS = [['Beginner',0],['Bronze',100],['Silver',250],['Gold',450],['Platinum',700],['Diamond',1000],['Master',1400],['Sky Legend',1900]];
 const rankIndex = rp => RANKS.reduce((n,x,i)=> rp>=x[1]?i:n, 0);
-const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, coins:0, owned:[], rp:0, pending:false, trial:null, shirt:'#f97316', hat:'', custom:['#7c3aed','#facc15','plain'], useFace:false, useBg:false, day:'', learned:false, wins:0, losses:0};
+const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, coins:0, owned:[], rp:0, pending:false, trial:null, shirt:'#f97316', hat:'', custom:['#7c3aed','#facc15','plain'], useFace:false, useBg:false, day:'', level:0, best:[0,0,0], learned:false, wins:0, losses:0};
 try { Object.assign(save, JSON.parse(localStorage.getItem('kiteBattle') || '{}')); } catch(e) {}
 const persist = () => { try { localStorage.setItem('kiteBattle', JSON.stringify(save)); } catch(e) {} };
 if (save.pending){ save.rp=Math.max(0,save.rp-15); save.pending=false; } // beech mein chhoda match
@@ -591,6 +597,74 @@ function updateLesson(dt){
   if (lesson.have>=l.need || (lesson.i===3 && pech)){ lesson.i++; lesson.have=0; beep(660,.15); beep(990,.2,.1); }
 }
 
+/* ========== TARGET CHALLENGE ========== */
+const LEVELS=[ // size: gole ka size, move: hilne ki raftaar, goal: 3 sitare ke liye
+  {name:'Aasaan', time:60, size:2.6, move:0,   goal:20},
+  {name:'Medium', time:50, size:1.9, move:.6,  goal:15},
+  {name:'Mushkil',time:45, size:1.5, move:1.4, goal:12}
+];
+const game={hits:0, target:null, pops:[]};
+function newTarget(){
+  let u,v; do { u=rand(-.33,.33); v=rand(.38,.95); } while (Math.hypot(u-me.u,v-me.v)<.28);
+  game.target={u,v,phase:rand(0,6)};
+}
+function targetPos(now){
+  const t=game.target, m=LEVELS[save.level].move;
+  return kitePos({anchor:me.anchor, u:t.u+Math.sin(now*m+t.phase)*.09*(m?1:0), v:t.v+Math.cos(now*m*1.3+t.phase)*.06*(m?1:0), L:45});
+}
+function stepTarget(dt, now){
+  clock=Math.max(0,clock-dt);
+  const k=project(me.pos), t=project(targetPos(now));
+  if (k && t && Math.hypot(k[0]-t[0],k[1]-t[1]) < F*LEVELS[save.level].size/toCam(targetPos(now))[2]){
+    game.hits++; beep(880,.12); beep(1320,.18,.08);
+    for (let i=0;i<18;i++) sparks.push({x:t[0],y:t[1],vx:rand(-160,160),vy:rand(-160,160),t:.5});
+    newTarget();
+  }
+  if (clock<=0){
+    const L=LEVELS[save.level], stars=game.hits>=L.goal?3:game.hits>=L.goal*.6?2:game.hits>=L.goal*.3?1:0;
+    const record=game.hits>save.best[save.level]; if (record) save.best[save.level]=game.hits;
+    finish(stars?'win':'lose', `${game.hits} target! ${'⭐'.repeat(stars)||'Ek sitare ke liye aur koshish karein.'}${record?' Naya record!':''}`);
+  }
+}
+function drawTarget(now){
+  const w=targetPos(now), p=project(w); if (!p) return;
+  const rad=F*LEVELS[save.level].size/toCam(w)[2]*(1+Math.sin(now*6)*.06);
+  const x=clamp(p[0],20,W-20), y=clamp(p[1],180,H-220);
+  [['#e8442e',1],['#ffffff',.7],['#e8442e',.4]].forEach(([c,m])=>{ ctx.strokeStyle=c; ctx.lineWidth=rad*.18; ctx.beginPath(); ctx.arc(x,y,rad*m,0,7); ctx.stroke(); });
+}
+
+/* ========== REPLAY aur JASHN ========== */
+const tape=[]; let tapeClock=0, play=0, confetti=[];
+const snap = k => k && {u:k.u,v:k.v,L:k.L,du:k.du,dv:k.dv,tilt:k.tilt,hp:k.hp,cut:k.cut,pos:k.pos.slice(),pull:k.input.pullOn,rel:k.input.releaseOn};
+function record3(dt){
+  if (!foe) return;
+  tapeClock-=dt; if (tapeClock>0) return; tapeClock=.05;
+  tape.push([snap(me),snap(foe)]); if (tape.length>200) tape.shift(); // aakhri ~10 second
+}
+function applySnap(k,d){ Object.assign(k,{u:d.u,v:d.v,L:d.L,du:d.du,dv:d.dv,tilt:d.tilt,hp:d.hp,cut:d.cut,pos:d.pos,free:d.pos}); k.input.pullOn=d.pull; k.input.releaseOn=d.rel; }
+function startReplay(){
+  if (tape.length<10) return;
+  state='replay'; play=0; show(null); confetti=[]; $('skip').style.display='block';
+}
+function stepReplay(dt){
+  play+=dt*20*.6; // dheemi raftaar
+  const i=Math.min(tape.length-1, play|0);
+  applySnap(me,tape[i][0]); applySnap(foe,tape[i][1]); updateCamera(dt);
+  pech = !me.cut && !foe.cut ? cross(stringPoints(me),stringPoints(foe)) : null;
+  if (play>tape.length+12) endReplay();
+}
+function endReplay(){ $('skip').style.display='none'; state='result'; pech=null; show('result'); }
+function party(){
+  confetti=Array.from({length:110},()=>({x:rand(0,W), y:rand(-H*.7,0), vx:rand(-30,30), vy:rand(90,220), a:rand(0,6), c:['#ffd23f','#e8442e','#22c55e','#38bdf8','#f472b6'][Math.random()*5|0]}));
+}
+function drawParty(dt){
+  for (const c of confetti){ c.x+=c.vx*dt; c.y+=c.vy*dt; c.a+=dt*7;
+    ctx.fillStyle=c.c; ctx.fillRect(c.x,c.y,7,4+Math.abs(Math.sin(c.a))*7); }
+  confetti=confetti.filter(c=>c.y<H+20);
+}
+// jeetne wala uchhalta hai
+const jump = winner => result && result.r===winner ? Math.abs(Math.sin(performance.now()/160))*.45 : 0;
+
 /* ========== 7. GAME STATE ========== */
 let state='menu', mode='free', me, foe=null, clock=90, elapsed=0, countdown=0, endTimer=0, result=null, pech=null, sparks=[], tick=0;
 function start(m){
@@ -609,14 +683,17 @@ function start(m){
     net.snap=null; net.quiet=0; net.ready=net.foeReady=false;
   } else {
     me=makeKite([-.55,1.35,.3], myKite(), -.08);
-    foe = m!=='free' ? makeKite([5.2,.95,10], ['#111827','#a3e635'], .12) : null;
+    foe = m!=='free' && m!=='target' ? makeKite([5.2,.95,10], ['#111827','#a3e635'], .12) : null;
   }
-  clock=90; elapsed=0; countdown= m==='battle'||m==='net'?3:0; lesson.i=0; lesson.have=0; endTimer=0; result=null; pech=null; sparks=[]; zoom=0;
+  clock=90; elapsed=0; countdown= m==='battle'||m==='net'?3:0; lesson.i=0; lesson.have=0; endTimer=0; result=null; pech=null; sparks=[]; zoom=0; tape.length=0; confetti=[]; game.hits=0; $('skip').style.display='none';
+  if (m==='target') clock=LEVELS[save.level].time;
   Object.assign(ai,{was:false,timer:0,tu:.2,tv:.7,pull:false,release:false});
   me.pos=kitePos(me); if (foe) foe.pos=kitePos(foe);
+  if (m==='target') newTarget();
+  $('replayBtn').style.display = foe && m!=='learn' ? '' : 'none';
   clearInput(); state='play'; show(null);
   document.body.classList.add('playing');
-  $('timer').style.visibility = m==='battle'||m==='net'?'visible':'hidden';
+  $('timer').style.visibility = m==='battle'||m==='net'||m==='target'?'visible':'hidden';
   $('againPause').style.display = m==='net'?'none':'';
   $('rematch').textContent='Rematch';
   $('foeSide').style.visibility = foe?'visible':'hidden';
@@ -631,6 +708,7 @@ function cutKite(k){
 function finish(r, why){
   if (result) return;
   result={r,why}; endTimer=2.2;
+  if (r==='win') party();
   if (mode==='net' && net.host){ sendNet({t:'s', u:me.u, v:me.v, L:me.L, du:0, dv:0, hpMe:me.hp, hpYou:foe.hp, clock, ws:wind.s, wd:wind.dir}); sendNet({t:'end', r}); }
   if (mode==='learn') save.learned=true;
   if (mode==='net' && net.ranked){
@@ -638,7 +716,7 @@ function finish(r, why){
     save.rp=Math.max(0,save.rp+delta); save.pending=false;
     result.why += ` Rank ${delta>0?'+':''}${delta} RP.` + (rankIndex(save.rp)>before?` Naya rank: ${RANKS[rankIndex(save.rp)][0]}!`:'');
   }
-  const coins = mode==='battle' ? (r==='win'?10*(save.diff+1):2) : mode==='net' ? (r==='win'?30:5) : 0;
+  const coins = mode==='target' ? game.hits*(save.level+1) : mode==='battle' ? (r==='win'?10*(save.diff+1):2) : mode==='net' ? (r==='win'?30:5) : 0;
   save.coins+=coins; result.coins=coins;
   if (r==='win'){ cheer(); if (mode==='battle') save.wins++; [523,659,784,1047].forEach((f,i)=>beep(f,.25,.3+i*.14)); }
   if (r==='lose'){ if (mode==='battle') save.losses++; [392,330,262].forEach((f,i)=>beep(f,.35,.4+i*.22)); }
@@ -680,13 +758,15 @@ function step(dt, now){
     }
   }
   if (mode==='learn' && !result) updateLesson(dt);
+  if (mode==='target' && !result) stepTarget(dt, now);
+  record3(dt);
   for (const s of sparks){ s.x+=s.vx*dt; s.y+=s.vy*dt; s.t-=dt; }
   sparks=sparks.filter(s=>s.t>0);
   if (result){
     endTimer-=dt;
     if (endTimer<=0){
-      state='result'; document.body.classList.remove('playing');
-      $('resTitle').textContent=mode==='learn' ? '🎓 SHABASH!' : {win:'🏆 VICTORY!',lose:'💔 DEFEAT',draw:'🤝 DRAW'}[result.r];
+      state='result'; $('skip').style.display='none'; document.body.classList.remove('playing');
+      $('resTitle').textContent= mode==='target' ? '🎯 TIME KHATAM' : mode==='learn' ? '🎓 SHABASH!' : {win:'🏆 VICTORY!',lose:'💔 DEFEAT',draw:'🤝 DRAW'}[result.r];
       $('resText').textContent = result.coins ? `${result.why} +${result.coins} 🪙` : mode==='learn' ? 'Aapne sab seekh liya! Ab Menu se Easy AI Battle khelein.' : result.why; show('result');
     }
   }
@@ -810,9 +890,9 @@ function render(now){
     kite3D([cam.x+Math.sin(az)*d, cam.y+Math.tan(el)*d, cam.z+Math.cos(az)*d], 34*d/F, myKite(),
       Math.cos(now*.7)*.4, Math.sin(now*1.3)*.7, -.2+Math.sin(now)*.2, now); return;
   }
-  if (foe){ person(foe.anchor[0]+.35,mode==='net'?0:-.4,foe.anchor[2]-.2,'#6d28d9'); drawString(foe,'#c8ff6a'); }
+  if (foe){ person(foe.anchor[0]+.35,(mode==='net'?0:-.4)+jump('lose'),foe.anchor[2]-.2,'#6d28d9'); drawString(foe,'#c8ff6a'); }
   const mx=me.anchor[0]+.55; // khiladi apni dor ke paas khada ho
-  person(-.9+mx,0,.1,save.shirt,save.hat, offline()&&save.useFace?photo.face:null);
+  person(-.9+mx,jump('win'),.1,save.shirt,save.hat, offline()&&save.useFace?photo.face:null);
   drawString(me,'#ffffff');
   const sk=(TIMES[scene()]||TIMES.Din).shade+.1;
   line3([-.9+mx,1.45,.1],[-.55+mx,1.35,.3],4,shade('#c68a5e',sk)); // haath
@@ -820,6 +900,9 @@ function render(now){
   box(-.55+mx,.28,.3,.24,1.1,1.34,'#d6336c',sk); // charkhi
   if (foe) drawKite(foe, mode==='net'&&!net.ranked?'DOST':'RIVAL', now);
   drawKite(me,'AAP',now);
+  if (mode==='target' && game.target && !result) drawTarget(now);
+  if (result && result.r==='lose' && state==='play'){ ctx.fillStyle=`rgba(20,20,60,${clamp((2.2-endTimer)*.25,0,.4)})`; ctx.fillRect(0,0,W,H); }
+  if (state==='replay'){ ctx.fillStyle='#fff'; ctx.font='bold 20px system-ui'; ctx.textAlign='center'; ctx.fillText('🎬 REPLAY',W/2,110); }
   if (pech){ ctx.fillStyle='rgba(255,230,80,.85)'; ctx.beginPath(); ctx.arc(pech[0],pech[1],7+Math.sin(now*30)*3,0,7); ctx.fill(); }
   ctx.fillStyle='#ffe14d'; for (const s of sparks) ctx.fillRect(s.x,s.y,3,3);
 }
@@ -834,8 +917,10 @@ function updateHUD(){
 }
 function statusText(){
   if (countdown>0) return Math.ceil(countdown);
+  if (result && mode==='target') return 'TIME KHATAM';
   if (result) return result.r==='win'?'BO KAATA!':result.r==='lose'?'PATANG KATI!':'DRAW';
   if (mode==='learn') return lesson.i===4 && !pech ? '5/5: Dor se dor dobara takrao ➡' : LESSONS[lesson.i].text;
+  if (mode==='target') return `🎯 ${game.hits} target · gole mein patang le jao`;
   const i=me.input;
   if (i.pull && me.grip<=2) return 'Haath thak gaya! Khench chhodo';
   if (i.release && !i.pull && me.L>=LMAX-.6) return 'Charkhi ki dor khatam! Khench karo';
@@ -914,6 +999,9 @@ $('soundBtn').onclick=()=>{ save.sound=!save.sound; persist(); soundLabel(); };
 soundLabel(); record();
 $('goBattle').onclick=()=>start('battle');
 $('goFree').onclick=()=>start('free');
+$('goTarget').onclick=()=>start('target');
+$('replayBtn').onclick=startReplay; $('skip').onclick=endReplay;
+chips('levelRow', LEVELS.map((l,i)=>[i,l.name]), ()=>save.level, v=>save.level=v);
 $('goLearn').onclick=()=>start('learn');
 const musicLabel=()=>$('musicBtn').textContent='Music: '+(save.music?'ON':'OFF');
 $('musicBtn').onclick=()=>{ save.music=!save.music; persist(); musicLabel(); audioStart(); };
@@ -1036,7 +1124,7 @@ function lost(){
   if (!playing && net.ranked){ net.conn=null; return; } // dhoondhte waqt: agla slot try hoga
   leaveRoom();
   if (!playing){ msg('Connection toot gaya.'); return; }
-  state='result'; document.body.classList.remove('playing');
+  state='result'; $('skip').style.display='none'; document.body.classList.remove('playing');
   $('resTitle').textContent=net.ranked?'📡 Saamne wala chala gaya':'📡 Dost chala gaya'; $('resText').textContent='Connection toot gaya. Dobara match dhoondein.';
   $('rematch').textContent='Menu'; show('result');
 }
@@ -1173,7 +1261,9 @@ function loop(t){
   if (state==='menu') updateWind(dt);
   if (mode==='net') netTick(dt);
   if (state==='play') step(dt,now);
+  if (state==='replay') stepReplay(dt);
   render(now);
+  drawParty(state==='pause'?0:dt);
   if ($('shop').classList.contains('on')) drawPreview(now);
   if (state!=='pause') music(t);
   if (state==='play') updateHUD();
