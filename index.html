@@ -76,6 +76,7 @@ input[type=range]{width:100%;margin-top:6px}
   <div class="row" id="levelRow"></div>
   <button class="wide" id="goFree">🪁 Free Flight</button>
   <div class="row" id="timeRow"></div>
+  <button class="wide" id="goBoard" style="background:#a16207">🏆 Profile aur Leaderboard</button>
   <button class="wide" id="goShop" style="background:#b45309">🛍️ Dukaan aur mera character</button>
   <label>Control sensitivity<input type="range" id="sens" min="0.5" max="1.6" step="0.1" value="1"></label>
   <div class="row"><button id="soundBtn">Awaaz: ON</button><button id="musicBtn">Music: ON</button><button id="helpBtn">Kaise khelein?</button></div>
@@ -135,6 +136,20 @@ input[type=range]{width:100%;margin-top:6px}
 
 <button class="tool" id="skip" style="display:none;left:50%;transform:translateX(-50%);top:auto;bottom:30px">⏭ Replay band karo</button>
 
+<div class="screen" id="boardScreen"><div class="card">
+  <h2>Meri Profile</h2>
+  <input id="nameIn" maxlength="14" autocomplete="off" placeholder="Apna game naam" style="width:100%;font:700 18px system-ui;text-align:center;padding:10px;border-radius:12px;border:0;user-select:text;-webkit-user-select:text">
+  <p style="font-size:12px">Ye naam sabko dikhega. Asli poora naam ya phone number mat likhein.</p>
+  <button class="wide main" id="saveName">Naam save karo</button>
+  <p id="stats"></p>
+  <h2 style="font-size:20px;margin-top:14px">🏆 Top 20</h2>
+  <p id="boardMsg"></p><div id="boardList" style="text-align:left;font-size:14px"></div>
+  <h2 style="font-size:20px;margin-top:14px">📜 Online match history</h2>
+  <div id="historyList" style="text-align:left;font-size:13px"></div>
+  <button class="wide" id="wipe">Mera online data mitao</button>
+  <button class="wide" data-menu>Wapas</button>
+</div></div>
+
 <div class="screen" id="pause"><div class="card">
   <h2>Pause</h2>
   <button class="wide main" id="resume">Jaari rakho</button>
@@ -179,10 +194,10 @@ const PRICE = {Sunehri:100, Raatrani:250, Sherkhan:500, 'Tiranga rang':150, Japa
 const PATTERNS = {plain:'Saada', stripes:'Dhaari', japan:'Gola', tiger:'Chehra'};
 const RANKS = [['Beginner',0],['Bronze',100],['Silver',250],['Gold',450],['Platinum',700],['Diamond',1000],['Master',1400],['Sky Legend',1900]];
 const rankIndex = rp => RANKS.reduce((n,x,i)=> rp>=x[1]?i:n, 0);
-const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, coins:0, owned:[], rp:0, pending:false, trial:null, shirt:'#f97316', hat:'', custom:['#7c3aed','#facc15','plain'], useFace:false, useBg:false, day:'', level:0, best:[0,0,0], learned:false, wins:0, losses:0};
+const save = {diff:0, time:'Din', kite:'Laal', sens:1, sound:true, music:true, coins:0, owned:[], rp:0, pending:false, trial:null, shirt:'#f97316', hat:'', custom:['#7c3aed','#facc15','plain'], useFace:false, useBg:false, day:'', name:'', rw:0, rl:0, history:[], level:0, best:[0,0,0], learned:false, wins:0, losses:0};
 try { Object.assign(save, JSON.parse(localStorage.getItem('kiteBattle') || '{}')); } catch(e) {}
 const persist = () => { try { localStorage.setItem('kiteBattle', JSON.stringify(save)); } catch(e) {} };
-if (save.pending){ save.rp=Math.max(0,save.rp-15); save.pending=false; } // beech mein chhoda match
+if (save.pending){ save.rp=Math.max(0,save.rp-15); save.rl++; save.pending=false; } // beech mein chhoda match
 let bonus=0;
 if (save.day!==new Date().toDateString()){ save.day=new Date().toDateString(); save.coins+=50; bonus=50; }
 persist();
@@ -698,7 +713,7 @@ function start(m){
   $('rematch').textContent='Rematch';
   $('foeSide').style.visibility = foe?'visible':'hidden';
   $('meSide').style.visibility = foe?'visible':'hidden';
-  if (foe) $('foeName').textContent = m==='net' ? (net.ranked ? RANKS[rankIndex(net.foeRp)][0] : 'DOST') : m==='learn' ? 'SIKHANE WALA' : 'AI · '+DIFFS[save.diff].name;
+  if (foe) $('foeName').textContent = m==='net' ? (net.foeName || 'DOST') + (net.ranked ? ' · '+RANKS[rankIndex(net.foeRp)][0] : '') : m==='learn' ? 'SIKHANE WALA' : 'AI · '+DIFFS[save.diff].name;
 }
 function cutKite(k){
   k.cut=true; k.free=k.pos.slice(); k.input.pullOn=k.input.releaseOn=false;
@@ -714,7 +729,12 @@ function finish(r, why){
   if (mode==='net' && net.ranked){
     const delta = r==='win'?30:r==='lose'?-15:5, before=rankIndex(save.rp);
     save.rp=Math.max(0,save.rp+delta); save.pending=false;
+    if (r==='win') save.rw++; if (r==='lose') save.rl++;
     result.why += ` Rank ${delta>0?'+':''}${delta} RP.` + (rankIndex(save.rp)>before?` Naya rank: ${RANKS[rankIndex(save.rp)][0]}!`:'');
+  }
+  if (mode==='net'){
+    save.history.unshift({r, opp:net.foeName||'Dost', ranked:net.ranked, rp:save.rp, ts:Date.now()});
+    save.history.length=Math.min(save.history.length,20); setTimeout(cloudSync,300);
   }
   const coins = mode==='target' ? game.hits*(save.level+1) : mode==='battle' ? (r==='win'?10*(save.diff+1):2) : mode==='net' ? (r==='win'?30:5) : 0;
   save.coins+=coins; result.coins=coins;
@@ -1015,7 +1035,7 @@ document.querySelectorAll('[data-menu]').forEach(b=>b.onclick=toMenu);
 
 /* ========== 11. DOST WALA MATCH (PeerJS, phone se phone) ========== */
 // Room banane wala "host" hai: manjha, time aur jeet-haar wahi tay karta hai.
-const net={peer:null, conn:null, host:false, code:'', foeKite:'', snap:null, send:0, quiet:0, ready:false, foeReady:false, ranked:false, foeRp:0, timer:0, slot:0};
+const net={peer:null, conn:null, host:false, code:'', foeKite:'', snap:null, send:0, quiet:0, ready:false, foeReady:false, ranked:false, foeRp:0, foeName:'', timer:0, slot:0};
 const PREFIX='kitebattle-v1-';
 const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):a<0&&b>0?0:a; // dost ka data jaanch kar lo
 const msg=t=>$('netMsg').textContent=t;
@@ -1030,7 +1050,7 @@ function loadPeer(){
 }
 function leaveRoom(){
   clearTimeout(net.timer);
-  if (save.pending && mode==='net' && state!=='menu' && !result){ save.rp=Math.max(0,save.rp-15); } // khud chhoda = haar
+  if (save.pending && mode==='net' && state!=='menu' && !result){ save.rp=Math.max(0,save.rp-15); save.rl++; setTimeout(cloudSync,300); } // khud chhoda = haar
   save.pending=false; persist();
   const p=net.peer; net.peer=net.conn=null; net.code=''; net.snap=null;
   if (p) p.destroy();
@@ -1064,7 +1084,7 @@ async function joinRoom(){
 }
 function wire(c){
   net.conn=c;
-  c.on('open',()=>{ clearTimeout(net.timer); c.send({t:'hello', kite:myKite(), rp:save.rp}); });
+  c.on('open',()=>{ clearTimeout(net.timer); c.send({t:'hello', kite:myKite(), rp:save.rp, name:save.name}); });
   c.on('data',d=>{ if (net.conn===c && d && typeof d==='object') receive(d); });
   c.on('close',()=>{ if (net.conn===c) lost(); });
 }
@@ -1075,7 +1095,7 @@ function receive(d){
   if (d.t==='hello'){
     const k=d.kite, hex=/^#[0-9a-f]{6}$/i;
     net.foeKite = Array.isArray(k) && hex.test(k[0]) && hex.test(k[1]) ? [k[0],k[1],String(k[2]||'')] : null;
-    net.foeRp=num(d.rp,0,100000); if (net.host) startRound(); }
+    net.foeRp=num(d.rp,0,100000); net.foeName=cleanName(d.name); if (net.host) startRound(); }
   else if (d.t==='go' && !net.host) start('net');
   else if (d.t==='s' && mode==='net'){
     net.snap=d;
@@ -1252,6 +1272,84 @@ function drawPreview(now){ // chhote canvas par ghoomti patang
   kite3D([cam.x,cam.y,cam.z+8], 1.15, myKite(), Math.sin(now)*.2, Math.sin(now*1.4)*.5, -.1, now);
   [ctx,F,CY,W,H,cam.yaw,cam.pitch]=keep;
 }
+
+/* ========== 14. SERVER (Firebase): naam aur leaderboard ========== */
+// Ye config public hoti hai. Suraksha database ke "Rules" se aati hai (database.rules.json).
+const FB={key:'AIzaSyDTPsCCmEcKqX16v8A12lXCbSG8EVvvlYc', db:'https://kite-battle-f75e1-default-rtdb.asia-southeast1.firebasedatabase.app'};
+const cleanName=n=>String(n||'').replace(/[<>\u0000-\u001f]/g,'').trim().slice(0,14);
+let session=null;
+async function call(url, opt){
+  const res=await fetch(url,opt); const data=await res.json().catch(()=>null);
+  if (!res.ok) throw new Error((data&&data.error&&(data.error.message||data.error))||res.status);
+  return data;
+}
+let loginJob=null;
+function login(){ // bina password wali (anonymous) login, ek hi baar
+  if (session && session.until>Date.now()) return Promise.resolve(session);
+  if (!loginJob) loginJob=(async()=>{
+    let saved=null; try { saved=JSON.parse(localStorage.getItem('kb_auth')); } catch(e) {}
+    if (saved && saved.refresh){
+      const d=await call('https://securetoken.googleapis.com/v1/token?key='+FB.key, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(saved.refresh)});
+      session={uid:d.user_id, token:d.id_token, refresh:d.refresh_token};
+    } else {
+      const d=await call('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+FB.key, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{"returnSecureToken":true}'});
+      session={uid:d.localId, token:d.idToken, refresh:d.refreshToken};
+    }
+    session.until=Date.now()+50*60*1000;
+    try { localStorage.setItem('kb_auth', JSON.stringify({refresh:session.refresh})); } catch(e) {}
+    return session;
+  })().finally(()=>loginJob=null);
+  return loginJob;
+}
+const dbUrl=(path,token,extra='')=>`${FB.db}/${path}.json?auth=${token}${extra}`;
+let syncJob=Promise.resolve();
+function cloudSync(){ syncJob=syncJob.then(pushScore).catch(()=>{}); return syncJob; }
+async function pushScore(){
+  if (save.name.length<2) return; // naam rakhne ke baad hi board par
+  const u=await login(), path='board/'+u.uid;
+  const old=await call(dbUrl(path,u.token));
+  const step=(mine,theirs,max)=> Math.min(mine, theirs+max); // server ek baar mein itna hi badhne deta hai
+  const next={name:save.name, rp:step(save.rp, old?old.rp:0, 30), wins:step(save.rw, old?old.wins:0, 1), losses:step(save.rl, old?old.losses:0, 1), t:{'.sv':'timestamp'}};
+  await call(dbUrl(path,u.token), {method:'PUT', body:JSON.stringify(next)});
+}
+function line(parent, text, mine){
+  const d=document.createElement('div'); d.textContent=text; d.style.padding='6px 8px'; d.style.borderBottom='1px solid rgba(255,255,255,.12)';
+  if (mine) d.style.color='#ffd23f'; parent.appendChild(d);
+}
+function profileDraw(){
+  $('nameIn').value=save.name;
+  const total=save.rw+save.rl;
+  $('stats').textContent=`ID: ${session?session.uid.slice(0,8):'—'} · ${RANKS[rankIndex(save.rp)][0]} (${save.rp} RP) · Random match: ${total}, jeet ${save.rw}, haar ${save.rl}`;
+  const h=$('historyList'); h.textContent='';
+  if (!save.history.length) line(h,'Abhi koi online match nahi khela.');
+  for (const m of save.history) line(h, `${{win:'✅ Jeet',lose:'❌ Haar',draw:'🤝 Draw'}[m.r]||''} vs ${m.opp} · ${m.ranked?'Random':'Dost'} · ${new Date(m.ts).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}`);
+}
+async function boardDraw(){
+  const list=$('boardList'); list.textContent=''; $('boardMsg').textContent='La rahe hain...';
+  try {
+    await cloudSync();
+    const u=await login(), all=await call(dbUrl('board',u.token,'&orderBy="rp"&limitToLast=20'));
+    const rows=Object.entries(all||{}).sort((a,b)=>b[1].rp-a[1].rp);
+    $('boardMsg').textContent = rows.length ? '' : 'Abhi board khali hai. Naam save karke pehle number par aayein!';
+    rows.forEach(([id,p],i)=>line(list, `${i+1}. ${cleanName(p.name)} · ${RANKS[rankIndex(+p.rp||0)][0]} · ${+p.rp||0} RP · ${+p.wins||0} jeet`, id===u.uid));
+    profileDraw();
+  } catch(e) { $('boardMsg').textContent='Leaderboard nahi khula. Internet check karein aur GitHub wale link par khelein.'; }
+}
+$('goBoard').onclick=()=>{ profileDraw(); show('boardScreen'); boardDraw(); };
+$('saveName').onclick=()=>{
+  const n=cleanName($('nameIn').value);
+  if (n.length<2){ $('boardMsg').textContent='Naam kam se kam 2 akshar ka ho.'; return; }
+  save.name=n; persist(); boardDraw();
+};
+let wiping=false;
+$('wipe').onclick=async()=>{
+  if (!wiping){ wiping=true; $('wipe').textContent='Pakka? Dobara dabayein'; return; }
+  wiping=false; $('wipe').textContent='Mera online data mitao';
+  try { const u=await login(); await call(dbUrl('board/'+u.uid,u.token), {method:'DELETE'});
+    save.name=''; save.history=[]; persist(); profileDraw(); boardDraw(); }
+  catch(e) { $('boardMsg').textContent='Data nahi mit paya. Internet check karein.'; }
+};
+if (save.name) cloudSync();
 
 /* ========== 12. MAIN LOOP ========== */
 let last=performance.now(), now=0;
